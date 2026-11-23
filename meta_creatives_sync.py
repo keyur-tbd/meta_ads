@@ -40,7 +40,7 @@ from psycopg2.extras import execute_values
 
 from etl_alerts import guard
 from ddl_guard import ensure_ddl
-from meta_insights_sync import (ACCESS_TOKEN, AD_ACCOUNT_IDS, API_VERSION, api_call,
+from meta_insights_sync import (ACCESS_TOKEN, AD_ACCOUNT_IDS, API_VERSION, MetaAPIError, api_call,
                                 check_token, connect_db)
 
 log = logging.getLogger(__name__)
@@ -97,6 +97,12 @@ CREATE TABLE IF NOT EXISTS meta_ads_creatives (
 );
 -- Supabase grants anon/authenticated write on new public tables; RLS with no
 -- policy shuts that door (the sync connects as the owner and is not affected).
+-- Where the ad sends people (2026-11-23): the P&L splits Meta spend by it -- an ad that
+-- lands on Blinkit / Zepto / Instamart / Amazon is that platform's cost, never trade's.
+ALTER TABLE meta_ads_creatives ADD COLUMN IF NOT EXISTS link_url TEXT;
+ALTER TABLE meta_ads_creatives ADD COLUMN IF NOT EXISTS link_source TEXT;      -- which creative field held it
+ALTER TABLE meta_ads_creatives ADD COLUMN IF NOT EXISTS cta_type TEXT;
+ALTER TABLE meta_ads_creatives ADD COLUMN IF NOT EXISTS link_checked_at TIMESTAMPTZ;
 ALTER TABLE meta_ads_entities  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE meta_ads_creatives ENABLE ROW LEVEL SECURITY;
 """
@@ -237,6 +243,88 @@ def upsert_creatives(conn, rows):
     conn.commit()
 
 
+LINK_FIELDS = ("link_url,call_to_action_type,"
+               "object_story_spec{link_data{link,call_to_action{type,value{link}}},"
+               "video_data{call_to_action{type,value{link}}},"
+               "template_data{link,call_to_action{type,value{link}}}},"
+               "asset_feed_spec{link_urls{website_url},call_to_action_types}")
+LINKS_SINCE = os.environ.get("LINKS_SINCE", "2026-04-01")   # spend since this date earns a link lookup
+
+
+def links_wanted(conn):
+    """Creatives behind any ad with spend since LINKS_SINCE whose destination was never looked up."""
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT DISTINCT e.creative_id, e.account_id
+              FROM meta_ads_entities e
+              LEFT JOIN meta_ads_creatives c ON c.creative_id = e.creative_id
+             WHERE e.level = 'ad' AND e.creative_id IS NOT NULL AND c.link_checked_at IS NULL
+               AND EXISTS (SELECT 1 FROM meta_ads_summary s
+                            WHERE s.ad_id = e.id AND s.date_start >= %s AND COALESCE(s.spend, 0) > 0)
+        """, (LINKS_SINCE,))
+        return cur.fetchall()
+
+
+def pick_link(c):
+    """(url, source, cta) from a creative: the story spec first, then the dynamic-creative
+    asset feed, then the creative's own link_url."""
+    oss = c.get("object_story_spec") or {}
+    for key in ("link_data", "video_data", "template_data"):
+        d = oss.get(key) or {}
+        cta = d.get("call_to_action") or {}
+        url = d.get("link") or (cta.get("value") or {}).get("link")
+        if url:
+            return url, f"object_story_spec.{key}", cta.get("type") or c.get("call_to_action_type")
+    afs = c.get("asset_feed_spec") or {}
+    for lu in afs.get("link_urls") or []:
+        if lu.get("website_url"):
+            return lu["website_url"], "asset_feed_spec", ((afs.get("call_to_action_types") or [None])[0]
+                                                          or c.get("call_to_action_type"))
+    if c.get("link_url"):
+        return c["link_url"], "link_url", c.get("call_to_action_type")
+    return None, None, c.get("call_to_action_type")
+
+
+def fetch_links(ids):
+    """{creative_id: (url, source, cta)}; a batch Meta refuses is retried one id at a time
+    so one odd creative cannot hold back the rest."""
+    out = {}
+    def get(batch):
+        return api_call("GET", f"{GRAPH}/", params={"ids": ",".join(batch), "access_token": ACCESS_TOKEN,
+                                                   "fields": LINK_FIELDS})
+    for i in range(0, len(ids), 50):
+        batch = ids[i:i + 50]
+        try:
+            data = get(batch)
+        except MetaAPIError as e:
+            data = {}
+            for cid in batch:
+                try:
+                    data.update(get([cid]))
+                except MetaAPIError as e1:
+                    out[cid] = (None, f"error: {e1}"[:300], None)
+        for cid in batch:
+            if cid in data:
+                out[cid] = pick_link(data[cid] or {})
+            else:
+                out.setdefault(cid, (None, None, None))
+    return out
+
+
+def store_links(conn, links, account_of):
+    """Upsert only the link columns; a creative older than the thumbnail window gets a stub row."""
+    with conn.cursor() as cur:
+        execute_values(cur, """
+            INSERT INTO meta_ads_creatives (creative_id, account_id, link_url, link_source, cta_type, link_checked_at)
+            VALUES %s
+            ON CONFLICT (creative_id) DO UPDATE SET
+                link_url = EXCLUDED.link_url, link_source = EXCLUDED.link_source,
+                cta_type = EXCLUDED.cta_type, link_checked_at = EXCLUDED.link_checked_at
+        """, [(cid, account_of[cid], *v) for cid, v in links.items()],
+            template="(%s, %s, %s, %s, %s, NOW())", page_size=500)
+    conn.commit()
+
+
 def main():
     if not ACCESS_TOKEN:
         raise SystemExit("ACCESS_TOKEN is not set")
@@ -273,6 +361,19 @@ def main():
         conn.rollback()
         log.error(f"Creatives FAILED: {e}")
         errors.append(f"creatives: {e}")
+
+    try:
+        account_of = dict(links_wanted(conn))
+        wanted = list(account_of)
+        log.info(f"Creatives needing a destination link: {len(wanted)}")
+        for i in range(0, len(wanted), 500):
+            links = fetch_links(wanted[i:i + 500])
+            store_links(conn, links, account_of)
+            log.info(f"  stored {len(links)} links ({sum(1 for v in links.values() if v[0])} with a URL)")
+    except Exception as e:
+        conn.rollback()
+        log.error(f"Links FAILED: {e}")
+        errors.append(f"links: {e}")
 
     conn.close()
     if errors:
