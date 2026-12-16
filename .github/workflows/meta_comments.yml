@@ -23,6 +23,7 @@ jobs:
       ACCESS_TOKEN:        ${{ secrets.META_ACCESS_TOKEN }}
       META_COMMENTS_TOKEN: ${{ secrets.META_COMMENTS_TOKEN }}   # optional; empty = use META_ACCESS_TOKEN
       SUPABASE_DB_URL:     ${{ secrets.SUPABASE_DB_URL }}
+      ANTHROPIC_API_KEY:   ${{ secrets.ANTHROPIC_API_KEY }}
       GMAIL_CLIENT_ID:     ${{ secrets.GMAIL_CLIENT_ID }}
       GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
       GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
@@ -35,3 +36,6 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python meta_comments_sync.py ${{ inputs.check_only && '--check' || '' }}
+      - name: Label new comments with Claude      # skipped until the ANTHROPIC_API_KEY secret exists
+        if: ${{ !inputs.check_only && env.ANTHROPIC_API_KEY != '' }}
+        run: python meta_comments_label.py

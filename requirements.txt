@@ -3,3 +3,4 @@ pandas
 psycopg2-binary
 python-dotenv
 Pillow
+anthropic>=2.17,<3

@@ -44,7 +44,9 @@ Each account/window is written in one transaction (delete that account's rows in
 
 Run Actions -> *Meta ad comments (read only)* with `check_only` ticked first: it lists which permissions the token has and tries a few posts, writing nothing. The token needs `ads_read`, `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `instagram_basic` and `instagram_manage_comments`, from a System User assigned to the Page (with community activity) and the Instagram account. Put it in the secret `META_COMMENTS_TOKEN`, or leave that unset to use `META_ACCESS_TOKEN`.
 
-This repo's logs are public, so the script logs counts and ids only. Keep it that way.
+`meta_comments_label.py` then labels new or edited customer comments with Claude into `meta_ads_comment_labels`: one of serious, complaint, question, negative, positive, spam, other (or `review` if Claude declined), a topic and an English translation. It needs the secret `ANTHROPIC_API_KEY`; the step is skipped without it. The comment text is sent with @handles, phone numbers and emails blanked, and never the author. After changing the prompt, raise `PROMPT_VERSION` and everything is labelled again.
+
+This repo's logs are public, so the scripts log counts and ids only. Keep it that way.
 
 ## Local run
 
