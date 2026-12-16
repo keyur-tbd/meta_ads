@@ -1,8 +1,10 @@
 name: Meta ad comments (read only)
 
-# Manual only until the token check passes; the hourly schedule is added after that.
+# Hourly (about 8-15 comments a day; a run takes under a minute). Manual runs default to the token check.
 # This repo is public and so are these logs: the script prints counts and ids, never comment text or names.
 on:
+  schedule:
+    - cron: '23 * * * *'   # scheduled runs have no inputs, so they collect
   workflow_dispatch:
     inputs:
       check_only:
