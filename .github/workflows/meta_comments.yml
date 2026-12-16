@@ -1,0 +1,35 @@
+name: Meta ad comments (read only)
+
+# Manual only until the token check passes; the hourly schedule is added after that.
+# This repo is public and so are these logs: the script prints counts and ids, never comment text or names.
+on:
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: "Only report what the token can read (writes nothing)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: meta-comments
+
+jobs:
+  comments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ACCESS_TOKEN:        ${{ secrets.META_ACCESS_TOKEN }}
+      META_COMMENTS_TOKEN: ${{ secrets.META_COMMENTS_TOKEN }}   # optional; empty = use META_ACCESS_TOKEN
+      SUPABASE_DB_URL:     ${{ secrets.SUPABASE_DB_URL }}
+      GMAIL_CLIENT_ID:     ${{ secrets.GMAIL_CLIENT_ID }}
+      GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
+      GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
+      GMAIL_SENDER:        ${{ secrets.GMAIL_SENDER }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python meta_comments_sync.py ${{ inputs.check_only && '--check' || '' }}

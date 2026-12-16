@@ -38,6 +38,14 @@ The `region` breakdown gets no catalog-segment values from the API, so `meta_ads
 
 Each account/window is written in one transaction (delete that account's rows in the window, insert the fresh ones), so an account whose job fails keeps its previous rows. The job exits non-zero if anything failed.
 
+## Ad comments (read only)
+
+`meta_comments_sync.py` reads the Facebook and Instagram comments on ads that delivered in the last 30 days into `meta_ads_comments` (one row per comment or reply) and `meta_ads_comment_posts` (which post belongs to which ad, and when it was last read). It only sends GET requests; it cannot reply, hide or delete.
+
+Run Actions -> *Meta ad comments (read only)* with `check_only` ticked first: it lists which permissions the token has and tries a few posts, writing nothing. The token needs `ads_read`, `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `instagram_basic` and `instagram_manage_comments`, from a System User assigned to the Page (with community activity) and the Instagram account. Put it in the secret `META_COMMENTS_TOKEN`, or leave that unset to use `META_ACCESS_TOKEN`.
+
+This repo's logs are public, so the script logs counts and ids only. Keep it that way.
+
 ## Local run
 
 ```
