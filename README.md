@@ -22,6 +22,8 @@ Column names are unchanged from the old Neon tables (flattened `actions`, `_valu
 
 **Token alert.** Each step first asks Meta whether `META_ACCESS_TOKEN` still works. If Meta answers error 190 (expired, password changed, session reset by Facebook security) the step stops and mails `TOKEN_ALERT_TO` (set in the workflow; Performance Marketing, anup@thebakersdozen.in) with the fix. The cooldown is `etl_alert_config.cooldown_hours` under key `meta_ads_token` in `etl_alert_state`, so the three steps send one mail, and a good run re-arms it.
 
+**Expiry.** Each run also asks Meta when its token ends (`meta_token_status.py`), notes it in `public.portal_token_status` for Birbal > Portal logins, and mails `TOKEN_ALERT_TO` and the `etl_alert_config` recipients 14, 7, 3 and 1 days ahead. New tokens are pasted on that page, which checks them with Meta and writes the GitHub secret.
+
 Optional env: `AD_ACCOUNT_IDS` (comma separated, overrides the list in the script), `META_API_VERSION` (default `v21.0`), `LOOKBACK_DAYS` (default 10), `CHUNK_DAYS` (default 31).
 
 ## Purchase value
