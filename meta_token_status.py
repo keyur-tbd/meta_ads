@@ -29,13 +29,12 @@ STOPS = {"meta_ads": "Performance Marketing and the Meta part of Ecom Spends sto
 def read_expiry(d):
     """(expires_at or None, never_expires, personal) from debug_token's answer.
 
-    Meta gives 0 for "never". A person's token also loses its data access after 90 days unless they sign in
-    again; a System User's does not. Birbal's cloud/api/_lib/meta_token.js reads the same answer the same way."""
-    personal = d.get("type") == "USER"
-    ends = [int(d.get("expires_at") or 0), int(d.get("data_access_expires_at") or 0) if personal else 0]
-    ends = [e for e in ends if e > 0]
-    return (datetime.fromtimestamp(min(ends), timezone.utc) if ends else None,
-            not ends and d.get("expires_at") is not None, personal)
+    Meta gives 0 for "never", and a person's token always has an end. data_access_expires_at is left alone on
+    purpose: it can lie months back while the token still loads ads, so it does not say when the token stops.
+    Birbal's cloud/api/_lib/meta_token.js reads the same answer the same way."""
+    end = int(d.get("expires_at") or 0)
+    return (datetime.fromtimestamp(end, timezone.utc) if end > 0 else None,
+            end == 0 and d.get("expires_at") is not None, d.get("type") == "USER" and end > 0)
 
 
 def warning_due(expires_at, warned_days, now):
