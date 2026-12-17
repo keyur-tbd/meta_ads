@@ -44,6 +44,7 @@ import psycopg2
 from psycopg2.extras import execute_values
 from etl_alerts import guard, send_mail
 from ddl_guard import ensure_ddl
+from meta_token_status import note_refused, note_token
 
 try:
     from dotenv import load_dotenv
@@ -249,7 +250,6 @@ def api_call(method, url, params=None, retries=6):
 TOKEN_ALERT_KEY = "meta_ads_token"
 TOKEN_ALERT_TO  = [a.strip() for a in
                    os.getenv("TOKEN_ALERT_TO", "anup@thebakersdozen.in").split(",") if a.strip()]
-SECRET_URL      = "https://github.com/keyur-tbd/meta_ads/settings/secrets/actions"
 
 
 def _token_alert_state(level, reason, body=None):
@@ -311,16 +311,18 @@ def check_token():
             *[f"       {a}" for a in AD_ACCOUNT_IDS],
             "     A System User token does not expire and survives password changes;",
             "     a personal token breaks again on the next password change or after 60 days.",
-            f"  2. Save it as the GitHub secret META_ACCESS_TOKEN: {SECRET_URL}",
-            "     (no access? send the token to the data team over a private channel, not email).",
+            "  2. Paste it in Birbal -> Portal logins -> Meta ads token. Birbal checks it with Meta first.",
+            "     (Can't open that page? Ask an admin to tick Meta tokens for you. Don't send the token by email.)",
             "  3. Nothing else is needed: the next daily run (09:26 IST) re-fetches the last",
             f"     {LOOKBACK_DAYS} days, so the gap fills itself if it is shorter than that.",
             "",
             "You will get this mail once a day, with the daily run, until the token works again.",
         ])
         _token_alert_state("stop", str(e), body)
+        note_refused("meta_ads", e)
         raise SystemExit(f"Meta rejected the access token: {e}")
     _token_alert_state("ok", "token accepted")
+    note_token("meta_ads", ACCESS_TOKEN)
 
 
 # ─────────────────────────────────────────────

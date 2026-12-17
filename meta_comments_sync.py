@@ -30,6 +30,7 @@ from psycopg2.extras import execute_values
 from ddl_guard import ensure_ddl
 from etl_alerts import guard
 from meta_insights_sync import ACCESS_TOKEN, API_VERSION, MetaAPIError, api_call, connect_db
+from meta_token_status import note_refused, note_token
 
 log = logging.getLogger(__name__)
 
@@ -293,6 +294,15 @@ def main():
         problems = check(conn)
         conn.close()
         raise SystemExit(f"{problems} problem(s): the token cannot read all comments yet" if problems else 0)
+
+    try:
+        get("me", TOKEN, fields="id")
+        note_token("meta_comments", TOKEN)
+    except MetaAPIError as e:
+        if e.code == 190:                             # expired, switched off, or its owner changed their password
+            note_refused("meta_comments", e)
+            raise SystemExit(f"Meta rejected the token: {e}")
+        log.warning(f"Token check inconclusive ({e}) - carrying on")
 
     guard("marketplace")
     with conn.cursor() as cur:
