@@ -31,8 +31,8 @@ from meta_insights_sync import connect_db
 log = logging.getLogger(__name__)
 
 MODEL          = os.getenv("LABEL_MODEL") or "claude-opus-5-5"
-PROMPT_VERSION = 2            # raise it after changing SYSTEM or the lists below: every comment is labelled again
-HIDE_VERSION   = 1            # the same for HIDE_SYSTEM: every abusive or spam comment gets its second look again
+PROMPT_VERSION = 3            # raise it after changing SYSTEM or the lists below: every comment is labelled again
+HIDE_VERSION   = 2            # the same for HIDE_SYSTEM: every abusive or spam comment gets its second look again
 BATCH          = 25
 MAX_PER_RUN    = 1000
 
@@ -49,10 +49,11 @@ to answer, and a person is alerted to every "serious" one.
 
 Give each comment exactly one label. If two fit, use the one that comes first in this list:
 - serious: claims something that could harm a customer or bring in a regulator. Mould or fungus, spoiled or \
-rotten, expired stock, a foreign object, illness, an allergic reaction, tampered or open packaging, a legal, FSSAI \
+rotten, a product they got that smells bad or tastes sour or stale, expired stock, a foreign object, illness, an allergic reaction, tampered or open packaging, a legal, FSSAI \
 or press threat. Include it when the claim is plausible but vague or badly spelled; missing one costs far more than \
 a false alarm. A bare insult such as "poison" or "trash" with no claim behind it is negative, not serious.
-- complaint: someone who appears to have bought or tried to buy describes a specific problem: bad taste, dry, \
+- complaint: someone who appears to have bought or tried to buy describes a specific problem: bad taste (but sour, \
+stale or bad-smelling is serious), dry, \
 broken, small portion, missing item, late delivery, always out of stock.
 - question: asks something the brand could answer, such as price, how to order, ingredients, delivery area, \
 shelf life. Not rhetorical questions or jokes.
@@ -113,10 +114,12 @@ whenever you are unsure what the comment means or who it is aimed at.
 hide = true:
 - swear words, slurs, sexual remarks, threats, or an obscene gesture, whatever else the comment says
 - cruel remarks about someone's looks, skin colour, caste, religion or body
-- advertising something unrelated, scams, begging for support or votes, and bare links to other posts or sites
+- advertising something unrelated, scams, and begging for support or votes, when the words themselves show it
 
 hide = false:
 - criticism of the product, price, brand or ad, however harsh, when it has no swear word or slur
+- a comment that is only a link, with or without a word or two: people share the brand's own posts this way, and you \
+cannot see where a link leads
 - mild words such as "crazy", "idiot" or "shut up", jokes and teasing
 - anything that reports a problem with the product, an order, or safety, even when it also swears
 - someone objecting to abuse or racism by others
