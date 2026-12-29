@@ -30,12 +30,12 @@ from meta_insights_sync import connect_db
 log = logging.getLogger(__name__)
 
 MODEL          = os.getenv("LABEL_MODEL") or "claude-opus-5-5"
-PROMPT_VERSION = 1            # raise it after changing SYSTEM or the lists below: every comment is labelled again
+PROMPT_VERSION = 2            # raise it after changing SYSTEM or the lists below: every comment is labelled again
 BATCH          = 25
 MAX_PER_RUN    = 1000
 
-LABELS = ["serious", "complaint", "question", "negative", "positive", "spam", "other"]
-TOPICS = ["safety", "taste_quality", "price", "availability", "delivery_platform", "ingredients", "ad", "other"]
+LABELS = ["serious", "complaint", "question", "abusive", "negative", "positive", "spam", "other"]
+TOPICS = ["safety", "taste_quality", "price", "availability", "delivery_platform", "service", "packaging", "ingredients", "ad", "other"]
 NEEDS_PERSON = "review"       # set by this script, never by Claude: it declined to label this comment
 
 SYSTEM = """\
@@ -54,8 +54,12 @@ a false alarm. A bare insult such as "poison" or "trash" with no claim behind it
 broken, small portion, missing item, late delivery, always out of stock.
 - question: asks something the brand could answer, such as price, how to order, ingredients, delivery area, \
 shelf life. Not rhetorical questions or jokes.
-- negative: dislike, mockery or abuse without a specific purchase problem, including "too expensive", "too many \
-ads", insults about the ad or the people in it, and advice not to buy.
+- abusive: swearing or a masked swear word, a slur, a sexual remark, a threat, or a degrading insult aimed at a person \
+(the actor, the brand's people, another commenter), in any language. This label can lead to the comment being hidden, \
+so use it only for abuse. Criticism is not abuse however harsh it is: "worst", "rubbish", "fake", "scam", "don't buy", \
+"stop these ads", and remarks such as "why is she shouting", are negative.
+- negative: dislike, mockery or criticism without a specific purchase problem, including "too expensive", "too many \
+ads", mild digs at the ad or the people in it, and advice not to buy.
 - positive: praise or wanting the product, including a lone "nice", "good" or approving emoji.
 - spam: advertising something else, or a scam.
 - other: greetings, blessings, politics, tagging friends, stray letters or numbers, or anything unrelated to the \
@@ -63,7 +67,8 @@ brand or the ad. Many comments were plainly meant for some other post; praise fo
 bakery ad belongs here.
 
 Topic says what it is about: safety (anything that makes it serious), taste_quality, price, availability (stock or \
-area), delivery_platform (delivery or the selling app), ingredients, ad (the ad or the people in it), other.
+area), delivery_platform (delivery or the selling app), service (how customer care or staff dealt \
+with someone, no answer, refund refused), packaging (the pack itself: torn, leaking, looks), ingredients, ad (the ad or the people in it), other.
 
 english: a short, faithful English translation, keeping the tone. Use an empty string when the comment is already \
 English or is only emoji.
